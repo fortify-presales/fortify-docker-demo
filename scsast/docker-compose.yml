@@ -1,7 +1,7 @@
 services:
 
   scancentral-sast-controller:
-    image: "fortifydocker/scancentral-sast-controller:${SCANCENTRAL_SAST_CONTROLLER_VERSION:-26.2.1}"
+    image: "fortifydocker/scancentral-sast-controller:${SCANCENTRAL_SAST_CONTROLLER_VERSION:-26.4.0}"
     profiles:
       - scsast
     entrypoint:

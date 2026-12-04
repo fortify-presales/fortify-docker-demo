@@ -14,6 +14,8 @@ The PostgreSQL administrator password is stored separately at `postgres/secrets/
 
 The demo integration credentials are configured in `demo.env`: `SSC_DAST_USERNAME`, `SSC_DAST_PASSWORD`, `LIM_USERNAME`, `LIM_PASSWORD`, `LIM_POOL_NAME`, and `LIM_POOL_PASSWORD`. Do not use tracked environment files for production credentials.
 
+Set `SCDAST_2FA_DOCKER_VERSION`, `SCDAST_WISE_DOCKER_VERSION`, `SCDAST_FORTIFYCONNECT_DOCKER_VERSION`, `SCDAST_SCANNERSERVICE_DOCKER_VERSION`, `SCDAST_GLOBALSERVICE_DOCKER_VERSION`, `SCDAST_UTILITYSERVICE_DOCKER_VERSION`, `SCDAST_API_DOCKER_VERSION`, or `SCDAST_SCANNER_DOCKER_VERSION` if the corresponding image uses a different tag from `SCDAST_DOCKER_VERSION`. If unset, each uses the main DAST image version.
+
 The management commands are:
 
 ```bash

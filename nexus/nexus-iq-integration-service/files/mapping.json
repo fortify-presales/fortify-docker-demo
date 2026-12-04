@@ -10,5 +10,17 @@
       "sonatypeProjectStage": "build",
       "fortifyApplication": "sonatype-demo/NodeGoat",
       "fortifyApplicationVersion": "master"
+    },
+    {
+      "sonatypeProject": "VulnerableAPI-DotNet",
+      "sonatypeProjectStage": "build",
+      "fortifyApplication": "VulnerableAPI-DotNet",
+      "fortifyApplicationVersion": "main"
+    },
+    {
+      "sonatypeProject": "VulnerableAPI-Java",
+      "sonatypeProjectStage": "build",
+      "fortifyApplication": "VulnerableAPI-Java",
+      "fortifyApplicationVersion": "main"
     }
 ]

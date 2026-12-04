@@ -57,6 +57,8 @@ services:
     labels:
       - traefik.http.routers.nexus-iq-integration.rule=Host(`${NEXUS_IQ_INTEGRATION_HOSTNAME:-lifecycle2ssc.ftfydemo.localhost}`) && Path(`/iqWebhook`) && Method(`POST`)
       - traefik.http.routers.nexus-iq-integration.tls.certresolver=
+      - traefik.http.routers.nexus-iq-sync.rule=Host(`${NEXUS_IQ_INTEGRATION_HOSTNAME:-lifecycle2ssc.ftfydemo.localhost}`) && Path(`/startScanLoad`) && Method(`GET`)
+      - traefik.http.routers.nexus-iq-sync.tls.certresolver=
 
   jenkins:
     labels:

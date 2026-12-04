@@ -1,7 +1,7 @@
 services:
 
   lim:
-    image: "fortifydocker/lim:${FORTIFY_DOCKER__LIM:-26.2.ubi.9}"
+    image: "fortifydocker/lim:${FORTIFY_DOCKER__LIM:-26.4.ubi.9}"
     profiles:
       - default
       - lim

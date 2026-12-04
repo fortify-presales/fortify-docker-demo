@@ -123,7 +123,14 @@ if selected nexus-repo || selected nexus-iq-server; then
 	require_file "$ROOT_DIR/sonatype-license.lic" 'Place a valid sonatype-license.lic at the repository root.'
 fi
 
+if selected nexus-iq-server; then
+	require_file "$ROOT_DIR/nexus/secrets/opensearch-password" \
+		'Missing nexus/secrets/opensearch-password. Run ./nexus/start.sh once to generate the Sonatype secrets.'
+fi
+
 if selected nexus-iq-integration-service; then
+	require_file "$ROOT_DIR/traefik/auth/users/integration-users" \
+		'Run ./nexus/setup-pipeline-auth.sh to create the pipeline Basic Auth credentials.'
 	require_file "$ROOT_DIR/nexus/secrets/ssc-token" \
 		'Create nexus/secrets/ssc-token with a real SSC CIToken before starting the integration.'
 	require_file "$ROOT_DIR/nexus/secrets/iq-password" \

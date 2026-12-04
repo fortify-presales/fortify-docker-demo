@@ -39,6 +39,7 @@ services:
     - traefik-letsencrypt:/letsencrypt
     - ./certs:/certs:ro
     - ./traefik/dynamic_tls.yml:/etc/traefik/dynamic/dynamic_tls.yml:ro
+    - ./traefik/auth/users:/run/traefik-auth:ro
     networks:
     - ftfydemo_net
 

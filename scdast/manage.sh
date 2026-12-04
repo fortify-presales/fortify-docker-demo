@@ -65,7 +65,7 @@ load_environment() {
 
   : "${SCDAST_DATABASE_NAME:=scdast}"
   : "${SCDAST_DATABASE_USER:=scdast}"
-  : "${SCDAST_DOCKER_VERSION:=26.2.ubi.9}"
+  : "${SCDAST_DOCKER_VERSION:=26.4.ubi.9}"
   : "${SSC_DAST_USERNAME:=admin}"
   : "${LIM_POOL_NAME:=Default}"
   : "${SCANCENTRAL_DAST_FORTIFYCONNECT_PORT:=2022}"

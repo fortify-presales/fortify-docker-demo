@@ -1,6 +1,6 @@
 services:
   nexus-repo:
-    image: sonatype/nexus3:${NEXUS_REPO_VERSION:-3.96.4-ubi}
+    image: sonatype/nexus3:${NEXUS_REPO_VERSION:-3.98.3-ubi}
     profiles: [sonatype, sonatype-integration]
     restart: unless-stopped
     stop_grace_period: 120s
@@ -49,8 +49,40 @@ services:
         condition: service_healthy
     networks: [ftfydemo_net]
 
+  # Search index for the IQ Nexus One UI preview. Reachable only on the internal
+  # Docker network; it is never routed through Traefik. IQ requires credentials,
+  # so the security plugin stays on, but HTTP TLS is off to avoid trusting its
+  # self-signed demo certificate.
+  nexus-opensearch:
+    image: opensearchproject/opensearch:${NEXUS_OPENSEARCH_VERSION:-2.19.8}
+    profiles: [sonatype, sonatype-integration]
+    restart: unless-stopped
+    entrypoint: [sh, -c, 'OPENSEARCH_INITIAL_ADMIN_PASSWORD=$$(cat /run/secrets/opensearch-password) exec ./opensearch-docker-entrypoint.sh opensearch']
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "false"
+      plugins.security.ssl.http.enabled: "false"
+      OPENSEARCH_JAVA_OPTS: ${NEXUS_OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
+    volumes:
+      - ftfydata_nexus_opensearch:/usr/share/opensearch/data
+      - type: bind
+        source: ./secrets/opensearch-password
+        target: /run/secrets/opensearch-password
+        read_only: true
+        bind:
+          create_host_path: false
+    labels:
+      - traefik.enable=false
+    healthcheck:
+      test: [CMD-SHELL, "curl -fs -u \"admin:$$(cat /run/secrets/opensearch-password)\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    networks: [ftfydemo_net]
+
   nexus-iq-server:
-    image: sonatype/nexus-iq-server:${NEXUS_IQ_SERVER_VERSION:-1.207.1}
+    image: sonatype/nexus-iq-server:${NEXUS_IQ_SERVER_VERSION:-1.209.4}
     profiles: [sonatype, sonatype-integration]
     restart: unless-stopped
     stop_grace_period: 120s
@@ -65,6 +97,12 @@ services:
       - type: bind
         source: ./secrets/database-password
         target: /run/secrets/database-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/opensearch-password
+        target: /run/secrets/opensearch-password
         read_only: true
         bind:
           create_host_path: false
@@ -90,10 +128,12 @@ services:
     depends_on:
       nexus-init:
         condition: service_completed_successfully
+      nexus-opensearch:
+        condition: service_healthy
     networks: [ftfydemo_net]
 
   nexus-iq-integration-service:
-    image: nexus-iq-integration-service:6.0.1
+    image: nexus-iq-integration-service:6.1.0
     build: ./nexus-iq-integration-service
     profiles: [sonatype-integration]
     restart: unless-stopped
@@ -128,6 +168,14 @@ services:
       - traefik.http.routers.nexus-iq-integration.middlewares=nexus-iq-webhook-allowlist
       - traefik.http.middlewares.nexus-iq-webhook-allowlist.ipallowlist.sourcerange=${SONATYPE_WEBHOOK_ALLOWED_CIDRS:-127.0.0.1/32}
       - traefik.http.services.nexus-iq-integration.loadbalancer.server.port=8182
+      - traefik.http.routers.nexus-iq-sync.rule=Host(`${NEXUS_IQ_INTEGRATION_HOSTNAME:-lifecycle2ssc.onfortify.com}`) && Path(`/startScanLoad`) && Method(`GET`)
+      - traefik.http.routers.nexus-iq-sync.entrypoints=websecure
+      - traefik.http.routers.nexus-iq-sync.tls=true
+      - traefik.http.routers.nexus-iq-sync.tls.certresolver=le
+      - traefik.http.routers.nexus-iq-sync.service=nexus-iq-integration
+      - traefik.http.routers.nexus-iq-sync.middlewares=nexus-iq-sync-auth
+      - traefik.http.middlewares.nexus-iq-sync-auth.basicauth.usersfile=/run/traefik-auth/integration-users
+      - traefik.http.middlewares.nexus-iq-sync-auth.basicauth.removeheader=true
     healthcheck:
       test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/8182"]
       interval: 30s
@@ -146,6 +194,7 @@ networks:
     external: true
 volumes:
   ftfydata_nexus_repo:
+  ftfydata_nexus_opensearch:
   ftfydata_sonatype-work:
   ftfydata_sonatype-logs:
   ftfydata_sonatype-integration:

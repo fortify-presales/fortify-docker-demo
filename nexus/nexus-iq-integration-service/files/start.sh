@@ -17,6 +17,17 @@ fi
 [ -n "$SSCSERVER_TOKEN" ] || { echo 'SSC CIToken is empty.' >&2; exit 1; }
 export IQSERVER_PASSWORD SSCSERVER_TOKEN
 
+mapping_file=/var/nexus-iq-integration-service/mapping.json
+# Seed only once; mappings saved by the API must survive container recreation.
+if [ ! -e "$mapping_file" ]; then
+	cp /app/mapping.json "$mapping_file.tmp"
+	mv "$mapping_file.tmp" "$mapping_file"
+fi
+[ -f "$mapping_file" ] && [ -r "$mapping_file" ] && [ -w "$mapping_file" ] || {
+	echo 'Persistent mapping.json must be readable and writable by UID 1000.' >&2
+	exit 1
+}
+
 set -- -Djava.util.prefs.userRoot=/var/nexus-iq-integration-service/javaprefs
 if [ -n "${IQSERVER_CA_FILE:-}" ]; then
 	[ -s "$IQSERVER_CA_FILE" ] && [ -r "$IQSERVER_CA_FILE" ] || {

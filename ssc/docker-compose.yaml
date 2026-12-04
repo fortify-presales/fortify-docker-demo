@@ -1,7 +1,7 @@
 services:
 
   ssc-init:
-    image: "fortifydocker/ssc-demo-webapp:${FORTIFY_DOCKER__SSC_WEBAPP:-26.2.2}"
+    image: "fortifydocker/ssc-demo-webapp:${FORTIFY_DOCKER__SSC_WEBAPP:-26.4.0}"
     profiles:
       - default
       - ssc
@@ -98,7 +98,7 @@ services:
         condition: service_completed_successfully
 
   ssc:
-    image: "fortifydocker/ssc-demo-webapp:${FORTIFY_DOCKER__SSC_WEBAPP:-26.2.2}"
+    image: "fortifydocker/ssc-demo-webapp:${FORTIFY_DOCKER__SSC_WEBAPP:-26.4.0}"
     profiles:
       - default
       - ssc

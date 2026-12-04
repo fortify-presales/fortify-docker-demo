@@ -11,4 +11,4 @@ elif [[ $# -gt 0 ]]; then
 	printf 'Usage: %s [--local]\n' "$0" >&2
 	exit 1
 fi
-"${COMPOSE[@]}" stop nexus-iq-integration-service nexus-iq-server nexus-repo nexus-init
+"${COMPOSE[@]}" stop nexus-iq-integration-service nexus-iq-server nexus-opensearch nexus-repo nexus-init

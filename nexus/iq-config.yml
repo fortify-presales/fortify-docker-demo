@@ -10,6 +10,12 @@ database:
   parameters:
     tcpKeepAlive: true
     socketTimeout: 30
+nexusOne:
+  connection:
+    type: http
+    uri: http://nexus-opensearch:9200
+    username: admin
+    password: '${OPENSEARCH_PASSWORD}'
 server:
   applicationConnectors:
     - type: http

@@ -30,8 +30,16 @@ Place this file at the repository root.
 
 ## Environment preparation
 
-Edit the `demo.env` file if you to select different versions of the images to be installed,
-or change any of the default usernames or passwords.
+For a public deployment, create `demo.env` from the local example:
+
+```bash
+cp -n demo.local.env.example demo.env
+chmod 600 demo.env
+```
+
+Replace the example credentials with unique values, set the public hostnames and `ACME_EMAIL`, and adjust image
+versions as needed. `demo.env` is ignored by git and should remain private. The local setup creates `demo.local.env`
+separately.
 
 ## Docker Hub login
 
@@ -274,7 +282,8 @@ scanner, their supporting WISE and scanner datastore services, SSC, LIM, Traefik
 DAST management database uses its own database and runtime role in PostgreSQL. Future products must use separate
 databases and roles rather than the DAST schema or credentials.
 
-The 26.2 images use the available `26.2.ubi.9` tag. The shorter `26.2` tag does not exist in the Docker Hub repositories.
+The demo currently pins its ScanCentral DAST images to `26.4.ubi.9` (see the `SCDAST_*_DOCKER_VERSION` settings in
+`demo.env`). The DAST initialization command uses `SCDAST_DOCKER_VERSION` for its `scancentral-dast-config` image too.
 
 #### Prepare DNS, SSC, and LIM
 
@@ -323,13 +332,14 @@ chmod 600 postgres/secrets/postgres-admin-password scdast/secrets/*
 ```
 
 The complete secret inventory is described in [scdast/README.md](scdast/README.md). Secret and generated files are
-ignored by git. The SSC and LIM credentials in `demo.env` are intentionally tracked for this demo only; use a secrets
-manager or untracked environment file for non-demo deployments.
+ignored by git. Keep the SSC and LIM credentials in `demo.env` private, and use a secrets manager for non-demo
+deployments.
 
 #### Initialize and start
 
-Initialization is explicit. It starts PostgreSQL, LIM, and SSC, then uses
-`fortifydocker/scancentral-dast-config:26.2.ubi.9` in `New` mode to create and migrate the DAST database:
+Initialization is explicit. It starts PostgreSQL, LIM, and SSC, then uses the
+`fortifydocker/scancentral-dast-config:$SCDAST_DOCKER_VERSION` image in `New` mode to create and migrate the DAST
+database:
 
 ```bash
 ./scdast/manage.sh init
@@ -383,7 +393,7 @@ secret management.
 ### 7. Start Sonatype Repository and Lifecycle
 
 The optional `sonatype` profile adds Nexus Repository and Lifecycle (IQ Server). The `sonatype-integration` profile
-also enables the locally built SSC integration service and its SSC dependencies. The supplied integration JAR 6.0.1
+also enables the locally built SSC integration service and its SSC dependencies. The supplied integration JAR 6.1.0
 requires Java 17; the container runs with a maintained Temurin JRE as UID 1000.
 
 Point `repo.onfortify.com`, `lifecycle.onfortify.com`, and `lifecycle2ssc.onfortify.com` at this host. These names are
@@ -405,6 +415,17 @@ The root `sonatype-license.lic` is mounted read-only and installed automatically
 activation and expiry in Lifecycle; Repository Pro entitlement is separate and is not assumed. Repository uses its
 own embedded database in the persistent `/nexus-data` volume.
 
+The profile also runs a single-node OpenSearch (`nexus-opensearch`) for the IQ Nexus One UI preview, configured by the
+`nexusOne` block in `nexus/iq-config.yml`. It is reachable only on the internal Docker network over plain HTTP; IQ
+authenticates as the OpenSearch `admin` user with the password that `./nexus/start.sh` generates in
+`nexus/secrets/opensearch-password`. After IQ starts, open **System Preferences → Nexus One UI Settings** and select
+**Build index**. Pin its version with `NEXUS_OPENSEARCH_VERSION` and its heap with `NEXUS_OPENSEARCH_JAVA_OPTS`
+(default 1 GB).
+
+Building the Nexus One index is separate from IQ's Classic UI Advanced Search index. Keep ample disk space available:
+OpenSearch blocks index creation when disk usage reaches its high watermark (90% by default), and at its flood-stage
+watermark (95% by default) it can make indices read-only. The first index build can require additional disk space.
+
 - Repository: `https://repo.onfortify.com/`. On first sign-in, Repository prompts for the `admin` password stored
 	inside the `nexus-repo` container at `/nexus-data/admin.password`. Retrieve it privately with
 	`docker compose --env-file demo.env exec nexus-repo cat /nexus-data/admin.password`.
@@ -418,7 +439,9 @@ evaluation, not production sizing. Confirm free disk space and back up volumes b
 
 #### Configure SSC integration
 
-Verify that the installed Sonatype SSC parser is enabled and compatible with this integration and SSC version. The
+Install or update the Sonatype SSC parser using `nexus/nexus-iq-integration-service/sonatype-plugin-6.1.0.jar` through
+SSC's parser administration, and verify that it is enabled and compatible with your SSC version. Updating the
+integration container does not update the parser installed in SSC. The
 parser is a separate JAR from the integration service; the supplied metadata rulepack is not a substitute for it.
 
 Create an SSC `CIToken` for an account with universal permission to upload analysis results, view application
@@ -431,9 +454,14 @@ it after rotating IQ credentials. Both secrets must be non-empty before integrat
 
 Edit `nexus/nexus-iq-integration-service/files/mapping.json` to match real IQ application public IDs, evaluated stages,
 and existing SSC application versions. The supplied entries are examples, not automatically created projects.
-Configuration and mappings are mounted read-only. Integration work files and logs persist in a named volume.
+Configuration and the initial mapping template are mounted read-only. On first startup, the template seeds
+`/var/nexus-iq-integration-service/mapping.json` in the existing integration volume. This writable copy is the live
+mapping file; it survives container recreation and is not overwritten by later edits to the template. Integration
+work files and logs persist in the same volume.
 
 ```bash
+# Once, before starting the integration:
+./nexus/setup-pipeline-auth.sh
 ./nexus/start.sh --integration
 # Or for local testing:
 ./nexus/start.sh --local --integration
@@ -449,8 +477,9 @@ integration startup without preventing Repository/Lifecycle from being used.
 
 #### Configure the protected webhook
 
-Only `POST https://lifecycle2ssc.onfortify.com/iqWebhook` is exposed. Other paths, including synchronization commands,
-are not routed. `SONATYPE_WEBHOOK_ALLOWED_CIDRS` defaults to loopback only, blocking external requests. Replace it with
+The webhook route exposes only `POST https://lifecycle2ssc.onfortify.com/iqWebhook`. The manual synchronization endpoint
+has a separate Basic Auth-protected route described below. `SONATYPE_WEBHOOK_ALLOWED_CIDRS` defaults to loopback only,
+blocking external webhook requests. Replace it with
 the comma-separated IQ egress and trusted tester CIDRs, then rerun the integration startup script. Check the actual
 source address seen by Traefik; Docker NAT can differ from the container address. Do not allow the entire Docker
 network or `0.0.0.0/0`. TLS alone does not authenticate webhook callers; the IP allowlist is required.
@@ -474,9 +503,58 @@ docker compose --env-file demo.env logs -f nexus-iq-integration-service
 
 Successful delivery includes `Received webhook request`, followed by synchronization by report ID, and the refreshed
 findings should arrive in SSC.
-Verify that an unlisted external source receives 403 and `/startScanLoad` is not exposed. Polling and webhook tests
+Verify that an unlisted external webhook source receives 403 and an unauthenticated `/startScanLoad` request receives
+401. Polling and webhook tests
 need a valid SSC token, IQ credentials, existing mappings, and the enabled parser; a healthy HTTP listener alone
 does not demonstrate successful synchronization.
+
+#### Create mappings from an Azure DevOps pipeline
+
+The integration has no built-in API authentication. Traefik protects only
+`GET https://lifecycle2ssc.onfortify.com/startScanLoad` with HTTPS Basic Auth, separately from the webhook IP allowlist.
+Port 8182 remains internal; use the existing integration hostname on HTTPS port 443, not a new public port.
+Other synchronization endpoints remain unexposed.
+
+`./nexus/setup-pipeline-auth.sh` creates the `pipeline` user and a random password, refusing to overwrite existing
+credentials. Only the bcrypt users file in `traefik/auth/users/` is mounted into Traefik. Retrieve the password privately
+from `traefik/auth/pipeline-password` and store it as an Azure DevOps secret variable named `SonatypeIntegrationPassword`.
+The entire `traefik/auth/` directory is ignored by git. To configure the same credentials on another host, restore the
+users file securely before starting the integration.
+
+Define the non-secret pipeline variables `SonatypeProject`, `SonatypeStage`, `FortifyApplication`, and `FortifyVersion`
+for an existing IQ project/stage and an existing SSC application/version. The following step synchronizes the specified
+report and saves its mapping after synchronization succeeds:
+
+```yaml
+- bash: |
+    set -eu
+    : "${INTEGRATION_PASSWORD:?Missing integration password}"
+    : "${IQ_PROJECT:?Missing IQ project}"
+    : "${IQ_STAGE:?Missing IQ stage}"
+    : "${SSC_APPLICATION:?Missing SSC application}"
+    : "${SSC_VERSION:?Missing SSC version}"
+    curl --fail-with-body --silent --show-error --get \
+      --connect-timeout 15 --max-time 600 \
+      --user "pipeline:$INTEGRATION_PASSWORD" \
+      --data-urlencode "sonatypeProject=$IQ_PROJECT" \
+      --data-urlencode "sonatypeProjectStage=$IQ_STAGE" \
+      --data-urlencode "fortifyApplication=$SSC_APPLICATION" \
+      --data-urlencode "fortifyApplicationVersion=$SSC_VERSION" \
+      --data-urlencode "saveMapping=true" \
+      "https://lifecycle2ssc.onfortify.com/startScanLoad"
+  displayName: Synchronize Sonatype report and save mapping
+  env:
+    INTEGRATION_PASSWORD: $(SonatypeIntegrationPassword)
+    IQ_PROJECT: $(SonatypeProject)
+    IQ_STAGE: $(SonatypeStage)
+    SSC_APPLICATION: $(FortifyApplication)
+    SSC_VERSION: $(FortifyVersion)
+```
+
+Always pass all required project parameters: Sonatype falls back to synchronizing all existing mappings when any
+mandatory parameter is missing. Do not enable shell tracing or automatically retry this state-changing GET request.
+Use the integration logs and SSC artifact processing status to verify synchronization, not just HTTP delivery.
+Saving a mapping does not create the IQ project or SSC application/version. Future scheduled runs include saved mappings.
 
 Stop only Sonatype-owned services without removing data or stopping SSC, DAST, PostgreSQL, or Traefik:
 

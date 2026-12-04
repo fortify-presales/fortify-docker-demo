@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 	&& chown integration:integration /var/nexus-iq-integration-service
 
 WORKDIR /app
-COPY files/SonatypeFortifyIntegration-6.0.1.jar ./integration.jar
+COPY files/SonatypeFortifyIntegration-6.1.0.jar ./integration.jar
 COPY files/start.sh files/iqapplication.properties files/mapping.json ./
 RUN chmod 755 start.sh
 
