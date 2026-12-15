@@ -134,7 +134,7 @@ ready:
 ./start.sh --profile default --profile jenkins
 ```
 
-Use `./stop.sh` to shut everything down again without losing data — see [Stop / clean up](#9-stop--clean-up).
+Use `./stop.sh` to shut everything down again without losing data — see [Stop / clean up](#10-stop--clean-up).
 
 > The local and production environments share one Compose project, so the scripts refuse to start a stack in one
 > mode while it is already running in the other. Stop it first, then switch.
@@ -699,7 +699,73 @@ check its logs and node configuration. Back up Jenkins home before upgrading. Ne
 shutdown. A prior standalone Jenkins deployment may use a differently project-prefixed volume: inspect and migrate
 that data deliberately before switching, rather than deleting a conflicting container or attaching an empty volume.
 
-### 9. Stop / clean up
+### 9. Send email through an SMTP relay
+
+The optional `mail` profile runs a Postfix relay ([`boky/postfix`](https://github.com/bokysan/docker-postfix)) and
+forwards mail from the demo services to an external SMTP provider. The relay is reachable only from `ftfydemo_net` at
+`smtp-relay:587`; no port is published on the host. The following example uses SMTP2GO.
+
+In SMTP2GO, verify your sending domain and create an SMTP user under **Sending > SMTP Users**. Use the SMTP user's
+credentials for the relay; these are separate from the verified sender address. Add the following to `demo.env` (or
+`demo.local.env`):
+
+```bash
+MAIL_RELAY_VERSION=5.2.1
+MAIL_RELAYHOST=[mail.smtp2go.com]:2525
+MAIL_RELAYHOST_USERNAME=<SMTP2GO SMTP username>
+MAIL_ALLOWED_SENDER_DOMAINS=onfortify.com
+```
+
+`MAIL_ALLOWED_SENDER_DOMAINS` is the domain portion of the product's From/System Email address, not the SMTP2GO
+username. For example, `nexus@onfortify.com` uses `onfortify.com`. If sending from multiple domains, separate them
+with spaces.
+
+Store the SMTP user's password in the secret file. The following prompts without echoing the password and creates a
+file readable only by the current user:
+
+```bash
+mkdir -p mail/secrets
+( umask 077; read -rsp 'SMTP2GO SMTP password: ' pw; echo; printf '%s' "$pw" > mail/secrets/relay-password )
+```
+
+`./start.sh` includes the relay automatically once the host, allowed sender domain, and password file are configured.
+To start it explicitly, use `./start.sh --profile mail` or
+`docker compose --env-file demo.env --profile mail up -d smtp-relay`. The relay encrypts its upstream connection
+using TLS; the default is `MAIL_RELAYHOST_TLS_LEVEL=encrypt`.
+
+Configure products to submit mail to the internal relay: host `smtp-relay`, port `587`, username and password blank,
+and SSL and STARTTLS disabled. For Nexus IQ/Lifecycle, open **System Preferences > Email Server** and use:
+
+| Field | Value |
+|---|---|
+| Hostname | `smtp-relay` |
+| Port | `587` |
+| Username / Password | Leave blank |
+| System Email | An address verified in SMTP2GO, e.g. `nexus@onfortify.com` |
+| SSL Enabled / STARTTLS Enabled | Unchecked |
+
+Use the exact verified sender address in the System Email field. Apply the same relay host, port, and security settings
+to other products; configure a verified From address in each product.
+
+| Product | Where to configure |
+|---|---|
+| SSC | Administration > Configuration > Email |
+| LIM | Settings > Email Settings |
+| ScanCentral DAST | Settings in the DAST UI (SMTP settings) |
+| Nexus Repository | Settings > System > Email Server |
+| Nexus IQ / Lifecycle | System Preferences > Email Server |
+| Jenkins | Manage Jenkins > System > E-mail Notification (and Extended E-mail Notification) |
+
+Use the product's "send test email" option, then check the relay logs:
+
+```bash
+docker compose --env-file demo.env --profile mail logs -f smtp-relay
+```
+
+`status=sent` means SMTP2GO accepted the message, not necessarily that the recipient's mail system delivered it.
+Check SMTP2GO **Reports > Activity** for the message's final delivery status and any bounce details.
+
+### 10. Stop / clean up
 
 Use `./stop.sh` for routine shutdowns, such as over a weekend. It stops every container gracefully but keeps all
 containers, named volumes, and data intact, so `./start.sh` brings the stack back in the same state.

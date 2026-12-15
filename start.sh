@@ -107,7 +107,25 @@ done
 check_mode_conflict
 
 mapfile -t SERVICES < <("${COMPOSE[@]}" config --services | sort)
-[[ ${#SERVICES[@]} -gt 0 ]] || fail 'No services matched the selected profiles.'
+
+# Shell variables override the env file, matching Compose interpolation.
+env_value() {
+	local value
+	value=$(printenv "$1" || true)
+	[[ -n "$value" ]] || value=$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1)
+	printf '%s' "$value"
+}
+
+mail_configured() {
+	[[ -n "$(env_value MAIL_RELAYHOST)" && -n "$(env_value MAIL_ALLOWED_SENDER_DOMAINS)" \
+		&& -s "$ROOT_DIR/mail/secrets/relay-password" ]]
+}
+
+# The SMTP relay is opt-in: skip it when all profiles are selected but it is not configured.
+if [[ " ${PROFILES[*]} " != *' mail '* ]] && ! mail_configured; then
+	mapfile -t SERVICES < <(printf '%s\n' "${SERVICES[@]}" | grep -vx 'smtp-relay')
+fi
+[[ ${#SERVICES[@]} -gt 0 && -n "${SERVICES[0]}" ]] || fail 'No services matched the selected profiles.'
 
 selected() {
 	local service
@@ -140,6 +158,15 @@ fi
 if selected jenkins-agent; then
 	require_file "$ROOT_DIR/jenkins/secrets/agent-secret" \
 		'Register the Jenkins agent and store its secret in jenkins/secrets/agent-secret.'
+fi
+
+if selected smtp-relay; then
+	[[ -n "$(env_value MAIL_RELAYHOST)" ]] || \
+		fail "Set MAIL_RELAYHOST in $(basename "$ENV_FILE") to enable the SMTP relay."
+	[[ -n "$(env_value MAIL_ALLOWED_SENDER_DOMAINS)" ]] || \
+		fail "Set MAIL_ALLOWED_SENDER_DOMAINS in $(basename "$ENV_FILE") to enable the SMTP relay."
+	require_file "$ROOT_DIR/mail/secrets/relay-password" \
+		'Create mail/secrets/relay-password with the SMTP relay password.'
 fi
 
 if selected scancentral-dast-api; then

@@ -7,6 +7,7 @@ include:
   - nexus/docker-compose.yaml
   - scsast/docker-compose.yml
   - jenkins/docker-compose.yaml
+  - mail/docker-compose.yml
   #- jira/docker-compose.yaml
 
 services:
@@ -24,6 +25,9 @@ services:
     - --api.insecure=true
     - --entrypoints.web.address=:88
     - --entrypoints.websecure.address=:443
+    # SSC UI sends unencoded ';' in query params (e.g. embed=a;b;c); without this Traefik drops everything after the first ';'
+    - --entrypoints.web.http.encodeQuerySemicolons=true
+    - --entrypoints.websecure.http.encodeQuerySemicolons=true
     - --providers.docker=true
     - --providers.docker.exposedbydefault=false
     - --certificatesresolvers.le.acme.tlschallenge=true

@@ -1,0 +1,35 @@
+services:
+  smtp-relay:
+    image: "boky/postfix:${MAIL_RELAY_VERSION:-5.2.1}"
+    profiles:
+      - mail
+    hostname: smtp-relay
+    restart: unless-stopped
+    labels:
+      - traefik.enable=false
+    environment:
+      RELAYHOST: ${MAIL_RELAYHOST:-}
+      RELAYHOST_USERNAME: ${MAIL_RELAYHOST_USERNAME:-}
+      RELAYHOST_PASSWORD_FILE: /run/secrets/relay-password
+      ALLOWED_SENDER_DOMAINS: ${MAIL_ALLOWED_SENDER_DOMAINS:-}
+      POSTFIX_myhostname: ${MAIL_HOSTNAME:-smtp-relay.ftfydemo.internal}
+      POSTFIX_smtp_tls_security_level: ${MAIL_RELAYHOST_TLS_LEVEL:-encrypt}
+      # Only containers on the demo network can submit mail; port 587 is not published.
+      POSTFIX_mynetworks: 127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    volumes:
+      - ftfydata_mail_spool:/var/spool/postfix
+      - type: bind
+        source: ./secrets/relay-password
+        target: /run/secrets/relay-password
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - ftfydemo_net
+
+networks:
+  ftfydemo_net:
+    external: true
+
+volumes:
+  ftfydata_mail_spool:

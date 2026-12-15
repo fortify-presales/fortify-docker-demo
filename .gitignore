@@ -15,5 +15,6 @@ scdast/secrets/
 sonatype-license.lic
 nexus/secrets/
 jenkins/secrets/
+mail/secrets/
 traefik/auth/
 demo.env
